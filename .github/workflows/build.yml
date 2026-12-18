@@ -17,6 +17,11 @@ jobs:
           mkdir -p app/src/main/java/com/jsmart/store app/src/main/assets app/src/main/res/drawable
           cp splash.png app/src/main/assets/splash.png
           cp icon-512.png app/src/main/res/drawable/ic_launcher.png
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          org.gradle.jvmargs=-Xmx2g
+          EOF
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -35,8 +40,12 @@ jobs:
               applicationId 'com.jsmart.store'
               minSdk 24
               targetSdk 34
-              versionCode 2
-              versionName '1.1'
+              versionCode 3
+              versionName '1.2'
+            }
+            buildTypes {
+              debug { minifyEnabled false }
+              release { minifyEnabled false }
             }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
@@ -49,9 +58,13 @@ jobs:
               <intent>
                 <action android:name="android.support.customtabs.action.CustomTabsService"/>
               </intent>
+              <intent>
+                <action android:name="android.intent.action.VIEW"/>
+                <data android:scheme="https"/>
+              </intent>
             </queries>
-            <application android:label="JS Mart Store" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true">
+            <application android:label="JS Mart" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="true">
+              <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
@@ -65,10 +78,13 @@ jobs:
           import android.app.Activity;
           import android.content.Intent;
           import android.graphics.BitmapFactory;
+          import android.graphics.Color;
           import android.net.Uri;
           import android.os.Bundle;
           import android.os.Handler;
+          import android.os.Looper;
           import android.widget.ImageView;
+          import androidx.browser.customtabs.CustomTabColorSchemeParams;
           import androidx.browser.customtabs.CustomTabsIntent;
           import java.io.InputStream;
           public class MainActivity extends Activity {
@@ -76,17 +92,30 @@ jobs:
               super.onCreate(b);
               ImageView splash = new ImageView(this);
               splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
+              splash.setBackgroundColor(Color.BLACK);
               try {
                 InputStream in = getAssets().open("splash.png");
                 splash.setImageBitmap(BitmapFactory.decodeStream(in));
+                in.close();
               } catch (Exception e) {}
               setContentView(splash);
-              new Handler().postDelayed(() -> {
+              new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 Uri url = Uri.parse("https://jsmartstore.github.io/jsmart/");
                 try {
-                  new CustomTabsIntent.Builder().setShowTitle(false).build().launchUrl(this, url);
+                  CustomTabColorSchemeParams colors = new CustomTabColorSchemeParams.Builder()
+                    .setToolbarColor(Color.parseColor("#090909"))
+                    .setNavigationBarColor(Color.parseColor("#090909"))
+                    .build();
+                  CustomTabsIntent intent = new CustomTabsIntent.Builder()
+                    .setShowTitle(false)
+                    .setDefaultColorSchemeParams(colors)
+                    .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                    .build();
+                  intent.launchUrl(this, url);
                 } catch (Exception e) {
-                  startActivity(new Intent(Intent.ACTION_VIEW, url));
+                  try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, url));
+                  } catch (Exception e2) {}
                 }
                 finish();
               }, 3000);
@@ -94,8 +123,9 @@ jobs:
           }
           EOF
       - name: Build APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: JS-Mart-APK
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
