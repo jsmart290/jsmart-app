@@ -183,7 +183,7 @@ jobs:
                     String json = "{\"sub\":\"" + gid + "\",\"name\":\"" + name.replace("\"","") + "\",\"email\":\"" + email + "\",\"picture\":\"" + pic + "\"}";
                     web.evaluateJavascript("onNativeGoogleLogin('" + json.replace("'","") + "')", null);
                   }
-                } catch (Exception e) { web.evaluateJavascript("alert('Google Login cancel ho gaya')", null); }
+                } catch (Exception e) { String msg = e.getMessage() != null ? e.getMessage() : "unknown"; web.evaluateJavascript("alert('Google Error: ' + '" + msg.replace("'","") + "')", null); }
                 return;
               }
               if (req != 77 || fileCb == null) return;
@@ -201,6 +201,10 @@ jobs:
           EOF
       - name: Build APK
         run: gradle assembleDebug
+      - name: Show SHA-1
+        run: |
+          ls -l ~/.android/debug.keystore || echo "no keystore"
+          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android | grep SHA1
       - uses: actions/upload-artifact@v4
         with:
           name: JS-Mart-APK
