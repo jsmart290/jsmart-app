@@ -87,15 +87,15 @@ jobs:
             String GOOGLE_CLIENT_ID = "3058207379-vft9ngrpsm2lmeanap6dvie98kbbdn5c.apps.googleusercontent.com";
             GoogleSignInClient googleClient;
             public class Bridge {
-  @JavascriptInterface public void openAuth() { runOnUiThread(() -> { signInWithGoogle(); }); }
-  @JavascriptInterface public void googleLogin() { runOnUiThread(() -> { signInWithGoogle(); }); }
-  @JavascriptInterface public void facebookLogin() { runOnUiThread(() -> { if (web != null) web.loadUrl(SITE + "?auth=1&fb=1"); }); }
-  @JavascriptInterface public void finishAuth(String uid) { runOnUiThread(() -> {
-    if (web == null) return;
-    String js = "localStorage.setItem('js_auth_uid','" + uid + "');localStorage.setItem('js_uid','" + uid + "');localStorage.removeItem('js_u');location.reload();";
-    web.evaluateJavascript(js, null);
-  }); }
-@JavascriptInterface public void notify(String t, String m) { runOnUiThread(() -> showNotif(t, m)); }
+            @JavascriptInterface public void openAuth() { runOnUiThread(() -> { signInWithGoogle(); }); }
+            @JavascriptInterface public void googleLogin() { runOnUiThread(() -> { signInWithGoogle(); }); }
+            @JavascriptInterface public void facebookLogin() { runOnUiThread(() -> { if (web != null) web.loadUrl(SITE + "?auth=1&fb=1"); }); }
+            @JavascriptInterface public void finishAuth(String uid) { runOnUiThread(() -> {
+              if (web == null) return;
+              String js = "localStorage.setItem('js_auth_uid','" + uid + "');localStorage.setItem('js_uid','" + uid + "');localStorage.removeItem('js_u');location.reload();";
+              web.evaluateJavascript(js, null);
+            }); }
+            @JavascriptInterface public void notify(String t, String m) { runOnUiThread(() -> showNotif(t, m)); }
               @JavascriptInterface public void sound() { try { RingtoneManager.getRingtone(MainActivity.this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).play(); } catch (Exception e) {} }
             }
             void signInWithGoogle() {
@@ -123,7 +123,7 @@ jobs:
               WebSettings s = web.getSettings();
               s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
               s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(true); s.setAllowContentAccess(true);
-s.setSafeBrowsingEnabled(false);
+              s.setSafeBrowsingEnabled(false);
               CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
               web.addJavascriptInterface(new Bridge(), "JSApp");
               web.setWebViewClient(new WebViewClient() {
@@ -168,24 +168,24 @@ s.setSafeBrowsingEnabled(false);
               setContentView(root);
               web.loadUrl(SITE);
               new Handler(Looper.getMainLooper()).postDelayed(() -> ((ViewGroup) root).removeView(splash), 2500);
-}
-protected void onActivityResult(int req, int res, Intent data) {
-  super.onActivityResult(req, res, data);
-  if (req == 100) {
-    try {
-      Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
-      GoogleSignInAccount acc = task.getResult(ApiException.class);
-      if (acc != null) {
-        String gid = acc.getId() != null ? acc.getId() : "";
-        String email = acc.getEmail() != null ? acc.getEmail() : "";
-        String name = acc.getDisplayName() != null ? acc.getDisplayName() : "";
-        String pic = acc.getPhotoUrl() != null ? acc.getPhotoUrl().toString() : "";
-        String json = "{\"sub\":\"" + gid + "\",\"name\":\"" + name.replace("\"","") + "\",\"email\":\"" + email + "\",\"picture\":\"" + pic + "\"}";
-        web.evaluateJavascript("onNativeGoogleLogin('" + json.replace("'","") + "')", null);
-      }
-    } catch (Exception e) { web.evaluateJavascript("alert('Google Login cancel ho gaya')", null); }
-    return;
-  }
+            }
+            protected void onActivityResult(int req, int res, Intent data) {
+              super.onActivityResult(req, res, data);
+              if (req == 100) {
+                try {
+                  Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+                  GoogleSignInAccount acc = task.getResult(ApiException.class);
+                  if (acc != null) {
+                    String gid = acc.getId() != null ? acc.getId() : "";
+                    String email = acc.getEmail() != null ? acc.getEmail() : "";
+                    String name = acc.getDisplayName() != null ? acc.getDisplayName() : "";
+                    String pic = acc.getPhotoUrl() != null ? acc.getPhotoUrl().toString() : "";
+                    String json = "{\"sub\":\"" + gid + "\",\"name\":\"" + name.replace("\"","") + "\",\"email\":\"" + email + "\",\"picture\":\"" + pic + "\"}";
+                    web.evaluateJavascript("onNativeGoogleLogin('" + json.replace("'","") + "')", null);
+                  }
+                } catch (Exception e) { web.evaluateJavascript("alert('Google Login cancel ho gaya')", null); }
+                return;
+              }
               if (req != 77 || fileCb == null) return;
               Uri[] out = null;
               if (res == RESULT_OK && data != null) {
