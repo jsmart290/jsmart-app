@@ -58,13 +58,7 @@ jobs:
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
-                </intent-filter>
-                <intent-filter>
-                  <action android:name="android.intent.action.VIEW"/>
-                  <category android:name="android.intent.category.DEFAULT"/>
-                  <category android:name="android.intent.category.BROWSABLE"/>
-                  <data android:scheme="jsmart" android:host="login"/>
-                </intent-filter>
+                </intent-filter>                
               </activity>
             </application>
           </manifest>
@@ -90,7 +84,7 @@ jobs:
           public class MainActivity extends Activity {
             WebView web; ValueCallback<Uri[]> fileCb;
             String SITE = "https://jsmart290.github.io/jsmart/";
-            String GOOGLE_CLIENT_ID = "3058207379-fsc8r02de43dv40p8fu9oggc499c538s.apps.googleusercontent.com";
+            String GOOGLE_CLIENT_ID = "3058207379-vft9ngrpsm2lmeanap6dvie98kbbdn5c.apps.googleusercontent.com";
             GoogleSignInClient googleClient;
             public class Bridge {
   @JavascriptInterface public void openAuth() { runOnUiThread(() -> { signInWithGoogle(); }); }
@@ -129,6 +123,7 @@ jobs:
               WebSettings s = web.getSettings();
               s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
               s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(true); s.setAllowContentAccess(true);
+s.setSafeBrowsingEnabled(false);
               CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
               web.addJavascriptInterface(new Bridge(), "JSApp");
               web.setWebViewClient(new WebViewClient() {
@@ -173,33 +168,24 @@ jobs:
               setContentView(root);
               web.loadUrl(SITE);
               new Handler(Looper.getMainLooper()).postDelayed(() -> ((ViewGroup) root).removeView(splash), 2500);
-              handle(getIntent());
-            }
-            protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); handle(i); }
-            void handle(Intent i) {
-              if (i == null || i.getData() == null) return;
-              String uid = i.getData().getQueryParameter("uid");
-              if (uid == null) return;
-              String js = "localStorage.setItem('js_auth_uid','" + uid + "');localStorage.setItem('js_uid','" + uid + "');localStorage.removeItem('js_u');location.reload();";
-              new Handler(Looper.getMainLooper()).postDelayed(() -> web.evaluateJavascript(js, null), 800);
-            }
-            protected void onActivityResult(int req, int res, Intent data) {
-              super.onActivityResult(req, res, data);
-              if (req == 100) {
-  try {
-    Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
-    GoogleSignInAccount acc = task.getResult(ApiException.class);
-    if (acc != null) {
-      String gid = acc.getId() != null ? acc.getId() : "";
-      String email = acc.getEmail() != null ? acc.getEmail() : "";
-      String name = acc.getDisplayName() != null ? acc.getDisplayName() : "";
-      String pic = acc.getPhotoUrl() != null ? acc.getPhotoUrl().toString() : "";
-      String json = "{\\"sub\\":\\"" + gid + "\\",\\"name\\":\\"" + name.replace("\"","") + "\\",\\"email\\":\\"" + email + "\\",\\"picture\\":\\"" + pic + "\\"}";
-      web.evaluateJavascript("onNativeGoogleLogin('" + json.replace("'","") + "')", null);
-    }
-  } catch (Exception e) { web.evaluateJavascript("alert('Google Login cancel ho gaya')", null); }
-  return;
 }
+protected void onActivityResult(int req, int res, Intent data) {
+  super.onActivityResult(req, res, data);
+  if (req == 100) {
+    try {
+      Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+      GoogleSignInAccount acc = task.getResult(ApiException.class);
+      if (acc != null) {
+        String gid = acc.getId() != null ? acc.getId() : "";
+        String email = acc.getEmail() != null ? acc.getEmail() : "";
+        String name = acc.getDisplayName() != null ? acc.getDisplayName() : "";
+        String pic = acc.getPhotoUrl() != null ? acc.getPhotoUrl().toString() : "";
+        String json = "{\"sub\":\"" + gid + "\",\"name\":\"" + name.replace("\"","") + "\",\"email\":\"" + email + "\",\"picture\":\"" + pic + "\"}";
+        web.evaluateJavascript("onNativeGoogleLogin('" + json.replace("'","") + "')", null);
+      }
+    } catch (Exception e) { web.evaluateJavascript("alert('Google Login cancel ho gaya')", null); }
+    return;
+  }
               if (req != 77 || fileCb == null) return;
               Uri[] out = null;
               if (res == RESULT_OK && data != null) {
