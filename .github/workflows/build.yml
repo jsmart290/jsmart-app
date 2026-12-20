@@ -36,12 +36,12 @@ jobs:
               applicationId 'com.jsmart.store'
               minSdk 24
               targetSdk 34
-              versionCode 5
-              versionName '1.4'
+              versionCode 6
+              versionName '1.5'
             }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
-          dependencies { implementation 'androidx.browser:browser:1.8.0' }
+          dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0' }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
@@ -53,9 +53,6 @@ jobs:
             <uses-permission android:name="android.permission.VIBRATE"/>
             <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <uses-feature android:name="android.hardware.camera" android:required="false"/>
-            <queries>
-              <intent><action android:name="android.support.customtabs.action.CustomTabsService"/></intent>
-            </queries>
             <application android:label="JS Mart" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="true">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
@@ -83,18 +80,37 @@ jobs:
           import android.view.ViewGroup;
           import android.webkit.*;
           import android.widget.*;
-          import androidx.browser.customtabs.CustomTabsIntent;
+          import com.google.android.gms.auth.api.signin.GoogleSignIn;
+          import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+          import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+          import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+          import com.google.android.gms.common.api.ApiException;
+          import com.google.android.gms.tasks.Task;
           import java.io.InputStream;
           public class MainActivity extends Activity {
             WebView web; ValueCallback<Uri[]> fileCb;
-            String SITE = "https://jsmartstore.github.io/jsmart/";
+            String SITE = "https://jsmart290.github.io/jsmart/";
+            String GOOGLE_CLIENT_ID = "3058207379-fsc8r02de43dv40p8fu9oggc499c538s.apps.googleusercontent.com";
+            GoogleSignInClient googleClient;
             public class Bridge {
-              @JavascriptInterface public void openAuth() { runOnUiThread(() -> {
-                Uri u = Uri.parse(SITE + "?auth=1");
-                try { new CustomTabsIntent.Builder().setShowTitle(false).build().launchUrl(MainActivity.this, u); }
-                catch (Exception e) { startActivity(new Intent(Intent.ACTION_VIEW, u)); } }); }
-              @JavascriptInterface public void notify(String t, String m) { runOnUiThread(() -> showNotif(t, m)); }
+  @JavascriptInterface public void openAuth() { runOnUiThread(() -> { signInWithGoogle(); }); }
+  @JavascriptInterface public void googleLogin() { runOnUiThread(() -> { signInWithGoogle(); }); }
+  @JavascriptInterface public void facebookLogin() { runOnUiThread(() -> { if (web != null) web.loadUrl(SITE + "?auth=1&fb=1"); }); }
+  @JavascriptInterface public void finishAuth(String uid) { runOnUiThread(() -> {
+    if (web == null) return;
+    String js = "localStorage.setItem('js_auth_uid','" + uid + "');localStorage.setItem('js_uid','" + uid + "');localStorage.removeItem('js_u');location.reload();";
+    web.evaluateJavascript(js, null);
+  }); }
+@JavascriptInterface public void notify(String t, String m) { runOnUiThread(() -> showNotif(t, m)); }
               @JavascriptInterface public void sound() { try { RingtoneManager.getRingtone(MainActivity.this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).play(); } catch (Exception e) {} }
+            }
+            void signInWithGoogle() {
+              try {
+                GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(GOOGLE_CLIENT_ID).requestEmail().requestProfile().build();
+                googleClient = GoogleSignIn.getClient(MainActivity.this, gso);
+                Intent signInIntent = googleClient.getSignInIntent();
+                startActivityForResult(signInIntent, 100);
+              } catch (Exception e) { if (web != null) web.evaluateJavascript("alert('Google Login fail, dobara dabao')", null); }
             }
             void showNotif(String t, String m) {
               NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -118,7 +134,7 @@ jobs:
               web.setWebViewClient(new WebViewClient() {
                 public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                   String u = r.getUrl().toString();
-                  if (u.startsWith("tel:") || u.startsWith("mailto:") || u.startsWith("whatsapp:") || u.startsWith("intent:")) {
+                  if (u.startsWith("tel:") || u.startsWith("mailto:") || u.startsWith("whatsapp:")) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) {}
                     return true;
                   }
@@ -137,7 +153,18 @@ jobs:
                   return true;
                 }
               });
-              web.setDownloadListener((u, ua, cd, mt, cl) -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) {} });
+              web.setDownloadListener((u, ua, cd, mt, cl) -> {
+                try {
+                  DownloadManager.Request req = new DownloadManager.Request(Uri.parse(u));
+                  req.addRequestHeader("User-Agent", ua);
+                  req.setMimeType(mt);
+                  req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                  req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, URLUtil.guessFileName(u, cd, mt));
+                  DownloadManager dm = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                  dm.enqueue(req);
+                  Toast.makeText(MainActivity.this, "Download shuru ho gaya", Toast.LENGTH_SHORT).show();
+                } catch (Exception e) {}
+              });
               root.addView(web, new FrameLayout.LayoutParams(-1, -1));
               ImageView splash = new ImageView(this);
               splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -158,6 +185,21 @@ jobs:
             }
             protected void onActivityResult(int req, int res, Intent data) {
               super.onActivityResult(req, res, data);
+              if (req == 100) {
+  try {
+    Task<GoogleSignInAccount> task = GoogleSignIn.getSignedInAccountFromIntent(data);
+    GoogleSignInAccount acc = task.getResult(ApiException.class);
+    if (acc != null) {
+      String gid = acc.getId() != null ? acc.getId() : "";
+      String email = acc.getEmail() != null ? acc.getEmail() : "";
+      String name = acc.getDisplayName() != null ? acc.getDisplayName() : "";
+      String pic = acc.getPhotoUrl() != null ? acc.getPhotoUrl().toString() : "";
+      String json = "{\\"sub\\":\\"" + gid + "\\",\\"name\\":\\"" + name.replace("\"","") + "\\",\\"email\\":\\"" + email + "\\",\\"picture\\":\\"" + pic + "\\"}";
+      web.evaluateJavascript("onNativeGoogleLogin('" + json.replace("'","") + "')", null);
+    }
+  } catch (Exception e) { web.evaluateJavascript("alert('Google Login cancel ho gaya')", null); }
+  return;
+}
               if (req != 77 || fileCb == null) return;
               Uri[] out = null;
               if (res == RESULT_OK && data != null) {
