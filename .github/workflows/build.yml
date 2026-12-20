@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -12,8 +14,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: 8.7
+      - name: Fixed Keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US"
+            echo "NEW_KEYSTORE=1" >> $GITHUB_ENV
+          fi
+          ls -l debug.keystore
       - name: Create app
         run: |
+          ls splash.png icon-512.png
           mkdir -p app/src/main/java/com/jsmart/store app/src/main/assets app/src/main/res/drawable
           cp splash.png app/src/main/assets/splash.png
           cp icon-512.png app/src/main/res/drawable/ic_launcher.png
@@ -39,6 +49,8 @@ jobs:
               versionCode 6
               versionName '1.5'
             }
+            signingConfigs { debug { storeFile file('../debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
+            buildTypes { debug { signingConfig signingConfigs.debug } }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0' }
@@ -58,7 +70,7 @@ jobs:
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
-                </intent-filter>                
+                </intent-filter>
               </activity>
             </application>
           </manifest>
@@ -102,6 +114,7 @@ jobs:
               try {
                 GoogleSignInOptions gso = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).requestIdToken(GOOGLE_CLIENT_ID).requestEmail().requestProfile().build();
                 googleClient = GoogleSignIn.getClient(MainActivity.this, gso);
+                try { googleClient.signOut(); } catch (Exception e) {}
                 Intent signInIntent = googleClient.getSignInIntent();
                 startActivityForResult(signInIntent, 100);
               } catch (Exception e) { if (web != null) web.evaluateJavascript("alert('Google Login fail, dobara dabao')", null); }
@@ -123,6 +136,7 @@ jobs:
               WebSettings s = web.getSettings();
               s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
               s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(true); s.setAllowContentAccess(true);
+              s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
               s.setSafeBrowsingEnabled(false);
               CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
               web.addJavascriptInterface(new Bridge(), "JSApp");
@@ -180,7 +194,7 @@ jobs:
                     String email = acc.getEmail() != null ? acc.getEmail() : "";
                     String name = acc.getDisplayName() != null ? acc.getDisplayName() : "";
                     String pic = acc.getPhotoUrl() != null ? acc.getPhotoUrl().toString() : "";
-                    String json = "{\"sub\":\"" + gid + "\",\"name\":\"" + name.replace("\"","") + "\",\"email\":\"" + email + "\",\"picture\":\"" + pic + "\"}";
+                    String json = "{\"sub\":\"" + gid + "\",\"name\":\"" + name.replace("\"","").replace("'","").replace("\\","") + "\",\"email\":\"" + email + "\",\"picture\":\"" + pic + "\"}";
                     web.evaluateJavascript("onNativeGoogleLogin('" + json.replace("'","") + "')", null);
                   }
                 } catch (Exception e) { String msg = e.getMessage() != null ? e.getMessage() : "unknown"; web.evaluateJavascript("alert('Google Error: ' + '" + msg.replace("'","") + "')", null); }
@@ -203,7 +217,20 @@ jobs:
         run: gradle assembleDebug
       - name: SHA
         continue-on-error: true
-        run: keytool -printcert -jarfile app/build/outputs/apk/debug/app-debug.apk | grep SHA1 || true
+        run: |
+          echo "=== SHA FROM KEYSTORE (100% pakka) ==="
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1|SHA256" || true
+          echo "=== SHA FROM APK ==="
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}" "$HOME/Android" -name apksigner -type f 2>/dev/null | head -1)
+          if [ -n "$APKSIGNER" ]; then "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk || true; fi
+      - name: Save Keystore to Repo
+        if: env.NEW_KEYSTORE == '1'
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add debug.keystore
+          git commit -m "Save fixed debug keystore - SHA will stay same" || true
+          git push || true
       - uses: actions/upload-artifact@v4
         with:
           name: JS-Mart-APK
