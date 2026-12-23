@@ -58,7 +58,7 @@ jobs:
             buildTypes { debug { signingConfig signingConfigs.debug } release { signingConfig signingConfigs.debug; minifyEnabled false } }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
-          dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0'; implementation 'com.google.firebase:firebase-messaging:24.0.0'; implementation 'androidx.core:core:1.13.1' }
+          dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0'; implementation 'com.google.firebase:firebase-messaging:24.0.0'; implementation 'androidx.core:core-ktx:1.13.1' }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
