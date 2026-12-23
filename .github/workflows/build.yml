@@ -49,10 +49,14 @@ jobs:
           include ':app'
           EOF
           cat > build.gradle <<'EOF'
-          plugins { id 'com.android.application' version '8.5.2' apply false; id 'com.google.gms.google-services' version '4.4.2' apply false }
+          buildscript {
+            repositories { google(); mavenCentral() }
+            dependencies { classpath 'com.android.tools.build:gradle:8.5.2'; classpath 'com.google.gms:google-services:4.4.2' }
+          }
           EOF
           cat > app/build.gradle <<'EOF'
-          plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
+          apply plugin: 'com.android.application'
+          apply plugin: 'com.google.gms.google-services'
           android {
             namespace 'com.jsmart.store'
             compileSdk 34
@@ -370,10 +374,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?><paths><cache-path name="share" path="share/"/><external-cache-path name="share_ext" path="share/"/><external-path name="external" path="."/><files-path name="files" path="."/></paths>
           EOF
       - name: Build APK
-        run: |
-          ls -R | head -n 100
-          cat app/build.gradle
-          gradle assembleDebug --stacktrace
+        run: gradle assembleDebug --stacktrace
       - name: SHA
         continue-on-error: true
         run: |
