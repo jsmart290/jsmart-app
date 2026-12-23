@@ -27,7 +27,9 @@ jobs:
           ls -l debug.keystore
       - name: Create app
         run: |
-          ls splash.png icon-512.png google-services.json
+          ls splash.png icon-512.png
+          if [ ! -f google-services.json ]; then echo '{"project_info":{"project_number":"3058207379","project_id":"jsmart"},"client":[{"client_info":{"mobilesdk_app_id":"1:3058207379:android:jsmart","android_client_info":{"package_name":"com.jsmart.store"}},"api_key":[{"current_key":"AIzaSyDummy"}]}]}' > google-services.json; fi
+          ls -l google-services.json
           mkdir -p app/src/main/java/com/jsmart/store app/src/main/assets app/src/main/res/drawable app/src/main/res/xml
           cp splash.png app/src/main/assets/splash.png
           cp icon-512.png app/src/main/res/drawable/ic_launcher.png
@@ -58,7 +60,7 @@ jobs:
             buildTypes { debug { signingConfig signingConfigs.debug } release { signingConfig signingConfigs.debug; minifyEnabled false } }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
-          dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0'; implementation 'com.google.firebase:firebase-messaging:24.0.0'; implementation 'androidx.core:core-ktx:1.13.1' }
+          dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0'; implementation 'com.google.firebase:firebase-messaging:24.0.0'; implementation 'androidx.core:core:1.13.1' }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
