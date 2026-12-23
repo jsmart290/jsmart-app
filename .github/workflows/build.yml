@@ -36,20 +36,16 @@ jobs:
           cp google-services.json app/google-services.json
           printf 'android.useAndroidX=true\n' > gradle.properties
           cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
           rootProject.name = "JSMart"
           include ':app'
           EOF
           cat > build.gradle <<'EOF'
-          buildscript {
-            repositories { google(); mavenCentral() }
-            dependencies { classpath 'com.android.tools.build:gradle:8.5.2'; classpath 'com.google.gms:google-services:4.4.2' }
-          }
-          allprojects { repositories { google(); mavenCentral() } }
+          plugins { id 'com.android.application' version '8.5.2' apply false; id 'com.google.gms.google-services' version '4.4.2' apply false }
           EOF
           cat > app/build.gradle <<'EOF'
-          buildscript { repositories { google(); mavenCentral() } dependencies { classpath 'com.android.tools.build:gradle:8.5.2'; classpath 'com.google.gms:google-services:4.4.2' } }
-          apply plugin: 'com.android.application'
-          apply plugin: 'com.google.gms.google-services'
+          plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
           android {
             namespace 'com.jsmart.store'
             compileSdk 34
