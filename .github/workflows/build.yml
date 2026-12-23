@@ -370,7 +370,10 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?><paths><cache-path name="share" path="share/"/><external-cache-path name="share_ext" path="share/"/><external-path name="external" path="."/><files-path name="files" path="."/></paths>
           EOF
       - name: Build APK
-        run: gradle assembleDebug --stacktrace
+        run: |
+          ls -R | head -n 100
+          cat app/build.gradle
+          gradle assembleDebug --stacktrace
       - name: SHA
         continue-on-error: true
         run: |
