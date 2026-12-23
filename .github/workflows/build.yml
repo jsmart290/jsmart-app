@@ -27,10 +27,11 @@ jobs:
           ls -l debug.keystore
       - name: Create app
         run: |
-          ls splash.png icon-512.png
-          mkdir -p app/src/main/java/com/jsmart/store app/src/main/assets app/src/main/res/drawable
+          ls splash.png icon-512.png google-services.json
+          mkdir -p app/src/main/java/com/jsmart/store app/src/main/assets app/src/main/res/drawable app/src/main/res/xml
           cp splash.png app/src/main/assets/splash.png
           cp icon-512.png app/src/main/res/drawable/ic_launcher.png
+          cp google-services.json app/google-services.json
           printf 'android.useAndroidX=true\n' > gradle.properties
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -39,10 +40,10 @@ jobs:
           include ':app'
           EOF
           cat > build.gradle <<'EOF'
-          plugins { id 'com.android.application' version '8.5.2' apply false }
+          plugins { id 'com.android.application' version '8.5.2' apply false; id 'com.google.gms.google-services' version '4.4.2' apply false }
           EOF
           cat > app/build.gradle <<'EOF'
-          plugins { id 'com.android.application' }
+          plugins { id 'com.android.application'; id 'com.google.gms.google-services' }
           android {
             namespace 'com.jsmart.store'
             compileSdk 34
@@ -50,69 +51,193 @@ jobs:
               applicationId 'com.jsmart.store'
               minSdk 24
               targetSdk 34
-              versionCode 6
-              versionName '1.5'
+              versionCode 8
+              versionName '1.7'
             }
             signingConfigs { debug { storeFile file('../debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
-            buildTypes { debug { signingConfig signingConfigs.debug } }
+            buildTypes { debug { signingConfig signingConfigs.debug } release { signingConfig signingConfigs.debug; minifyEnabled false } }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
-          dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0' }
+          dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0'; implementation 'com.google.firebase:firebase-messaging:24.0.0'; implementation 'androidx.core:core:1.13.1' }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-permission android:name="android.permission.INTERNET"/>
+            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
             <uses-permission android:name="android.permission.CAMERA"/>
             <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
             <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+            <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
             <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
             <uses-permission android:name="android.permission.VIBRATE"/>
-            <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+            <uses-permission android:name="android.permission.WAKE_LOCK"/>
+            <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+            <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+            <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
+            <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+            <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+            <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
             <uses-feature android:name="android.hardware.camera" android:required="false"/>
-            <application android:label="JS Mart" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="true">
+            <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+            <application android:label="JS Mart" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="true" android:requestLegacyExternalStorage="true">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden">
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
                 </intent-filter>
+                <intent-filter>
+                  <action android:name="android.intent.action.VIEW"/>
+                  <category android:name="android.intent.category.DEFAULT"/>
+                  <category android:name="android.intent.category.BROWSABLE"/>
+                  <data android:scheme="https" android:host="jsmart290.github.io" android:pathPrefix="/jsmart"/>
+                </intent-filter>
               </activity>
+              <service android:name=".MyFirebaseService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>
+              <provider android:name="androidx.core.content.FileProvider" android:authorities="com.jsmart.store.provider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths"/></provider>
+              <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_launcher"/>
+              <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="jsmart"/>
+              <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="true"/>
+              <meta-data android:name="firebase_analytics_collection_enabled" android:value="true"/>
             </application>
           </manifest>
+          EOF
+          cat > app/src/main/java/com/jsmart/store/MyFirebaseService.java <<'EOF'
+          package com.jsmart.store;
+          import com.google.firebase.messaging.*;
+          import android.app.*;
+          import android.content.Intent;
+          import android.media.RingtoneManager;
+          import androidx.core.app.NotificationCompat;
+          public class MyFirebaseService extends FirebaseMessagingService {
+            @Override public void onMessageReceived(RemoteMessage m){
+              String title = m.getNotification()!=null && m.getNotification().getTitle()!=null ? m.getNotification().getTitle() : (m.getData().get("title")!=null ? m.getData().get("title") : "JS Mart");
+              String body = m.getNotification()!=null && m.getNotification().getBody()!=null ? m.getNotification().getBody() : (m.getData().get("body")!=null ? m.getData().get("body") : "");
+              String type = m.getData().get("type")!=null ? m.getData().get("type") : "";
+              String link = m.getData().get("link")!=null ? m.getData().get("link") : "";
+              NotificationManager nm = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+              if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("jsmart","JS Mart",NotificationManager.IMPORTANCE_HIGH));
+              if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("promo","JS Mart Promotions",NotificationManager.IMPORTANCE_HIGH));
+              if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("order","JS Mart Orders",NotificationManager.IMPORTANCE_HIGH));
+              if (android.os.Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("live","JS Mart Live",NotificationManager.IMPORTANCE_HIGH));
+              String ch = "promo".equals(type) ? "promo" : "order".equals(type) ? "order" : "live".equals(type) ? "live" : "jsmart";
+              Intent it = new Intent(this, MainActivity.class); it.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
+              if(link!=null && !link.isEmpty()) it.putExtra("open_link", link);
+              PendingIntent pi = PendingIntent.getActivity(this,0,it,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+              Notification n = new NotificationCompat.Builder(this,ch).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).setVibrate(new long[]{0,500,200,500}).build();
+              nm.notify((int)System.currentTimeMillis(), n);
+            }
+            @Override public void onNewToken(String token){
+              try{ if(MainActivity.webStatic!=null){ MainActivity.webStatic.post(()-> MainActivity.webStatic.evaluateJavascript("window.saveFcmToken('"+token+"')",null)); } }catch(Exception e){}
+            }
+          }
           EOF
           cat > app/src/main/java/com/jsmart/store/MainActivity.java <<'EOF'
           package com.jsmart.store;
           import android.app.*;
+          import android.content.ContentValues;
           import android.content.Intent;
+          import android.graphics.Bitmap;
           import android.graphics.BitmapFactory;
           import android.media.RingtoneManager;
           import android.net.Uri;
           import android.os.*;
+          import android.provider.MediaStore;
+          import android.util.Base64;
           import android.view.ViewGroup;
           import android.webkit.*;
           import android.widget.*;
+          import androidx.core.content.FileProvider;
           import com.google.android.gms.auth.api.signin.GoogleSignIn;
           import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
           import com.google.android.gms.auth.api.signin.GoogleSignInClient;
           import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
           import com.google.android.gms.common.api.ApiException;
           import com.google.android.gms.tasks.Task;
-          import java.io.InputStream;
+          import com.google.firebase.messaging.FirebaseMessaging;
+          import java.io.*;
           public class MainActivity extends Activity {
+            public static WebView webStatic;
             WebView web; ValueCallback<Uri[]> fileCb;
             String SITE = "https://jsmart290.github.io/jsmart/";
             String GOOGLE_CLIENT_ID = "3058207379-vft9ngrpsm2lmeanap6dvie98kbbdn5c.apps.googleusercontent.com";
+            String FACEBOOK_APP_ID = "PASTE_YOUR_FACEBOOK_APP_ID_HERE";
             GoogleSignInClient googleClient;
             public class Bridge {
             @JavascriptInterface public void openAuth() { runOnUiThread(() -> { signInWithGoogle(); }); }
             @JavascriptInterface public void googleLogin() { runOnUiThread(() -> { signInWithGoogle(); }); }
             @JavascriptInterface public void facebookLogin() { runOnUiThread(() -> { if (web != null) web.loadUrl(SITE + "?auth=1&fb=1"); }); }
+            @JavascriptInterface public void openFbLive() { runOnUiThread(() -> { try { String redirect = "https://jsmart290.github.io/jsmart/?fb_live=1"; String url = "https://www.facebook.com/v19.0/dialog/oauth?client_id="+FACEBOOK_APP_ID+"&redirect_uri="+Uri.encode(redirect)+"&scope=pages_manage_posts,pages_read_engagement,publish_video,pages_show_list&response_type=token"; Intent it = new Intent(Intent.ACTION_VIEW, Uri.parse(url)); startActivity(it); } catch (Exception e) {} }); }
             @JavascriptInterface public void finishAuth(String uid) { runOnUiThread(() -> {
               if (web == null) return;
               String js = "localStorage.setItem('js_auth_uid','" + uid + "');localStorage.setItem('js_uid','" + uid + "');localStorage.removeItem('js_u');location.reload();";
               web.evaluateJavascript(js, null);
             }); }
             @JavascriptInterface public void notify(String t, String m) { runOnUiThread(() -> showNotif(t, m)); }
-              @JavascriptInterface public void sound() { try { RingtoneManager.getRingtone(MainActivity.this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).play(); } catch (Exception e) {} }
+            @JavascriptInterface public void sound() { try { RingtoneManager.getRingtone(MainActivity.this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).play(); } catch (Exception e) {} }
+            @JavascriptInterface public void vibrate() { try { Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE); if(v!=null) v.vibrate(200); } catch (Exception e) {} }
+            @JavascriptInterface public void getFcmToken() { try{ FirebaseMessaging.getInstance().getToken().addOnCompleteListener(t->{ if(t.isSuccessful() && web!=null){ String tok=t.getResult(); web.post(()-> web.evaluateJavascript("window.saveFcmToken('"+tok+"')",null)); } }); }catch(Exception e){} }
+            @JavascriptInterface public void saveImage(String base64, String fileName) { runOnUiThread(() -> { saveImageToGallery(base64, fileName); }); }
+            @JavascriptInterface public void saveToGallery(String base64, String fileName) { runOnUiThread(() -> { saveImageToGallery(base64, fileName); }); }
+            @JavascriptInterface public void saveTransaction(String base64, String fileName) { runOnUiThread(() -> { saveImageToGallery(base64, fileName); }); }
+            @JavascriptInterface public void saveReceipt(String base64, String fileName) { runOnUiThread(() -> { saveImageToGallery(base64, fileName); }); }
+            @JavascriptInterface public void shareImage(String base64, String text) { runOnUiThread(() -> { shareImageToApps(base64, text); }); }
+            @JavascriptInterface public void shareTransaction(String base64, String text) { runOnUiThread(() -> { shareImageToApps(base64, text); }); }
+            @JavascriptInterface public void shareReceipt(String base64, String text) { runOnUiThread(() -> { shareImageToApps(base64, text); }); }
+            @JavascriptInterface public void shareText(String text) { runOnUiThread(() -> { Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, text); try{ startActivity(Intent.createChooser(i,"Share via")); }catch(Exception e){} }); }
+            @JavascriptInterface public void shareWhatsApp(String text) { runOnUiThread(() -> { try{ Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.setPackage("com.whatsapp"); i.putExtra(Intent.EXTRA_TEXT, text); startActivity(i); }catch(Exception e){ Intent i2=new Intent(Intent.ACTION_SEND); i2.setType("text/plain"); i2.putExtra(Intent.EXTRA_TEXT, text); try{ startActivity(Intent.createChooser(i2,"Share via")); }catch(Exception e2){} } }); }
+            @JavascriptInterface public void shareFacebook(String text) { runOnUiThread(() -> { try{ Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.setPackage("com.facebook.katana"); i.putExtra(Intent.EXTRA_TEXT, text); startActivity(i); }catch(Exception e){ Intent i2=new Intent(Intent.ACTION_SEND); i2.setType("text/plain"); i2.putExtra(Intent.EXTRA_TEXT, text); try{ startActivity(Intent.createChooser(i2,"Share via")); }catch(Exception e2){} } }); }
+            @JavascriptInterface public void shareInstagram(String text) { runOnUiThread(() -> { try{ Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.setPackage("com.instagram.android"); i.putExtra(Intent.EXTRA_TEXT, text); startActivity(i); }catch(Exception e){ Intent i2=new Intent(Intent.ACTION_SEND); i2.setType("text/plain"); i2.putExtra(Intent.EXTRA_TEXT, text); try{ startActivity(Intent.createChooser(i2,"Share via")); }catch(Exception e2){} } }); }
+            @JavascriptInterface public void shareTikTok(String text) { runOnUiThread(() -> { try{ Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.setPackage("com.zhiliaoapp.musically"); i.putExtra(Intent.EXTRA_TEXT, text); startActivity(i); }catch(Exception e){ Intent i2=new Intent(Intent.ACTION_SEND); i2.setType("text/plain"); i2.putExtra(Intent.EXTRA_TEXT, text); try{ startActivity(Intent.createChooser(i2,"Share via")); }catch(Exception e2){} } }); }
+            @JavascriptInterface public void shareTelegram(String text) { runOnUiThread(() -> { try{ Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.setPackage("org.telegram.messenger"); i.putExtra(Intent.EXTRA_TEXT, text); startActivity(i); }catch(Exception e){ Intent i2=new Intent(Intent.ACTION_SEND); i2.setType("text/plain"); i2.putExtra(Intent.EXTRA_TEXT, text); try{ startActivity(Intent.createChooser(i2,"Share via")); }catch(Exception e2){} } }); }
+            @JavascriptInterface public void shareSMS(String text) { runOnUiThread(() -> { try{ Intent i=new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")); i.putExtra("sms_body", text); startActivity(i); }catch(Exception e){} }); }
+            @JavascriptInterface public void openWhatsApp(String phone, String text) { runOnUiThread(() -> { try{ Intent i=new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/"+phone+"?text="+Uri.encode(text))); startActivity(i); }catch(Exception e){} }); }
+            @JavascriptInterface public void copyText(String text) { runOnUiThread(() -> { try{ android.content.ClipboardManager cm=(android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE); cm.setPrimaryClip(android.content.ClipData.newPlainText("JS Mart", text)); Toast.makeText(MainActivity.this,"Copy ho gaya",Toast.LENGTH_SHORT).show(); }catch(Exception e){} }); }
+            }
+            void saveImageToGallery(String base64, String fileName){
+              try{
+                if(base64==null) return;
+                if(base64.contains(",")) base64=base64.substring(base64.indexOf(",")+1);
+                byte[] bytes=Base64.decode(base64, Base64.DEFAULT);
+                Bitmap bmp=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                if(bmp==null){ Toast.makeText(this,"Image save nahi hui",Toast.LENGTH_SHORT).show(); return; }
+                String name=(fileName==null||fileName.isEmpty()?"JS Mart_"+System.currentTimeMillis():fileName);
+                if(!name.endsWith(".png") && !name.endsWith(".jpg")) name+=".png";
+                if(Build.VERSION.SDK_INT>=29){
+                  ContentValues v=new ContentValues();
+                  v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                  v.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                  v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES+"/JS Mart");
+                  v.put(MediaStore.Images.Media.IS_PENDING, 1);
+                  Uri uri=getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                  if(uri!=null){ OutputStream out=getContentResolver().openOutputStream(uri); bmp.compress(Bitmap.CompressFormat.PNG,100,out); if(out!=null) out.close(); v.clear(); v.put(MediaStore.Images.Media.IS_PENDING, 0); getContentResolver().update(uri, v, null, null); }
+                } else {
+                  File dir=new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "JS Mart");
+                  if(!dir.exists()) dir.mkdirs();
+                  File f=new File(dir, name);
+                  FileOutputStream out=new FileOutputStream(f); bmp.compress(Bitmap.CompressFormat.PNG,100,out); out.close();
+                  sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(f)));
+                }
+                Toast.makeText(this,"Gallery me save ho gaya - JS Mart",Toast.LENGTH_SHORT).show();
+                try{ if(web!=null) web.evaluateJavascript("window.onGallerySaved && window.onGallerySaved()",null); }catch(Exception e){}
+              }catch(Exception e){ Toast.makeText(this,"Save fail: "+e.getMessage(),Toast.LENGTH_SHORT).show(); }
+            }
+            void shareImageToApps(String base64, String text){
+              try{
+                if(base64==null || base64.isEmpty()){ Intent i=new Intent(Intent.ACTION_SEND); i.setType("text/plain"); i.putExtra(Intent.EXTRA_TEXT, text==null?"":text); startActivity(Intent.createChooser(i,"Share via")); return; }
+                if(base64.contains(",")) base64=base64.substring(base64.indexOf(",")+1);
+                byte[] bytes=Base64.decode(base64, Base64.DEFAULT);
+                File cacheDir=new File(getCacheDir(),"share"); if(!cacheDir.exists()) cacheDir.mkdirs();
+                File f=new File(cacheDir,"jsmart_share_"+System.currentTimeMillis()+".png");
+                FileOutputStream out=new FileOutputStream(f); out.write(bytes); out.close();
+                Uri uri=FileProvider.getUriForFile(this, getPackageName()+".provider", f);
+                Intent i=new Intent(Intent.ACTION_SEND); i.setType("image/*");
+                i.putExtra(Intent.EXTRA_STREAM, uri);
+                i.putExtra(Intent.EXTRA_TEXT, text==null?"":text);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.putExtra(Intent.EXTRA_SUBJECT, "JS Mart");
+                try{ startActivity(Intent.createChooser(i,"Share via - WhatsApp, Facebook, Instagram, TikTok, Telegram, SMS")); }catch(Exception e){ Toast.makeText(this,"Share fail",Toast.LENGTH_SHORT).show(); }
+              }catch(Exception e){ Toast.makeText(this,"Share fail: "+e.getMessage(),Toast.LENGTH_SHORT).show(); }
             }
             void signInWithGoogle() {
               try {
@@ -126,17 +251,22 @@ jobs:
             void showNotif(String t, String m) {
               NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
               if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("jsmart", "JS Mart", NotificationManager.IMPORTANCE_HIGH));
+              if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("promo", "JS Mart Promotions", NotificationManager.IMPORTANCE_HIGH));
+              if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("order", "JS Mart Orders", NotificationManager.IMPORTANCE_HIGH));
+              if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("live", "JS Mart Live", NotificationManager.IMPORTANCE_HIGH));
               PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "jsmart") : new Notification.Builder(this);
               b.setContentTitle(t).setContentText(m).setSmallIcon(android.R.drawable.ic_dialog_info).setContentIntent(pi).setAutoCancel(true);
               b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+              b.setVibrate(new long[]{0,500,200,500});
               nm.notify((int) System.currentTimeMillis(), b.build());
             }
             protected void onCreate(Bundle b) {
               super.onCreate(b);
-              requestPermissions(new String[]{"android.permission.CAMERA","android.permission.RECORD_AUDIO","android.permission.ACCESS_FINE_LOCATION","android.permission.POST_NOTIFICATIONS"}, 1);
+              requestPermissions(new String[]{"android.permission.CAMERA","android.permission.RECORD_AUDIO","android.permission.ACCESS_FINE_LOCATION","android.permission.POST_NOTIFICATIONS","android.permission.READ_MEDIA_IMAGES","android.permission.READ_MEDIA_VIDEO"}, 1);
               FrameLayout root = new FrameLayout(this);
               web = new WebView(this);
+              webStatic = web;
               WebSettings s = web.getSettings();
               s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
               s.setMediaPlaybackRequiresUserGesture(false); s.setAllowFileAccess(true); s.setAllowContentAccess(true);
@@ -147,7 +277,7 @@ jobs:
               web.setWebViewClient(new WebViewClient() {
                 public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                   String u = r.getUrl().toString();
-                  if (u.startsWith("tel:") || u.startsWith("mailto:") || u.startsWith("whatsapp:")) {
+                  if (u.startsWith("tel:") || u.startsWith("mailto:") || u.startsWith("whatsapp:") || u.startsWith("fb://") || u.startsWith("instagram://")) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) {}
                     return true;
                   }
@@ -184,7 +314,17 @@ jobs:
               try { InputStream in = getAssets().open("splash.png"); splash.setImageBitmap(BitmapFactory.decodeStream(in)); } catch (Exception e) {}
               root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
               setContentView(root);
-              web.loadUrl(SITE);
+              try{
+                FirebaseMessaging.getInstance().subscribeToTopic("all_users");
+                FirebaseMessaging.getInstance().subscribeToTopic("promo");
+                FirebaseMessaging.getInstance().subscribeToTopic("orders");
+                FirebaseMessaging.getInstance().subscribeToTopic("live");
+                FirebaseMessaging.getInstance().subscribeToTopic("flash_sale");
+                FirebaseMessaging.getInstance().getToken().addOnCompleteListener(t->{ if(t.isSuccessful() && web!=null){ String tok=t.getResult(); web.post(()-> web.evaluateJavascript("window.saveFcmToken('"+tok+"')",null)); } });
+              }catch(Exception e){}
+              String openLink = getIntent()!=null ? getIntent().getStringExtra("open_link") : null;
+              if(openLink!=null && !openLink.isEmpty()) web.loadUrl(openLink);
+              else web.loadUrl(SITE);
               new Handler(Looper.getMainLooper()).postDelayed(() -> ((ViewGroup) root).removeView(splash), 2500);
             }
             protected void onActivityResult(int req, int res, Intent data) {
@@ -217,6 +357,9 @@ jobs:
             public void onBackPressed() { if (web.canGoBack()) web.goBack(); else super.onBackPressed(); }
           }
           EOF
+          cat > app/src/main/res/xml/file_paths.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?><paths><cache-path name="share" path="share/"/><external-cache-path name="share_ext" path="share/"/><external-path name="external" path="."/><files-path name="files" path="."/></paths>
+          EOF
       - name: Build APK
         run: gradle assembleDebug
       - name: SHA
@@ -234,8 +377,8 @@ jobs:
           git config user.email "github-actions@github.com"
           git add -f debug.keystore
           git commit -m "Save fixed debug keystore - SHA will stay same [skip ci]" || true
-          git pull --rebase origin HEAD || true
-          git push
+          git pull --rebase origin ${{ github.ref_name }} || true
+          git push origin ${{ github.ref_name }}
       - uses: actions/upload-artifact@v4
         with:
           name: JS-Mart-APK
