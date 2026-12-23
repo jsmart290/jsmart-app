@@ -28,7 +28,6 @@ jobs:
       - name: Create app
         run: |
           ls splash.png icon-512.png
-          if [ ! -f google-services.json ]; then echo '{"project_info":{"project_number":"3058207379","project_id":"jsmart"},"client":[{"client_info":{"mobilesdk_app_id":"1:3058207379:android:jsmart","android_client_info":{"package_name":"com.jsmart.store"}},"api_key":[{"current_key":"AIzaSyDummy"}]}]}' > google-services.json; fi
           ls -l google-services.json
           mkdir -p app/src/main/java/com/jsmart/store app/src/main/assets app/src/main/res/drawable app/src/main/res/xml
           cp splash.png app/src/main/assets/splash.png
@@ -363,7 +362,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?><paths><cache-path name="share" path="share/"/><external-cache-path name="share_ext" path="share/"/><external-path name="external" path="."/><files-path name="files" path="."/></paths>
           EOF
       - name: Build APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug --stacktrace
       - name: SHA
         continue-on-error: true
         run: |
