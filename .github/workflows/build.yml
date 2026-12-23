@@ -29,7 +29,6 @@ jobs:
         run: |
           ls splash.png icon-512.png
           ls -l google-services.json
-          ls -l google-services.json
           mkdir -p app/src/main/java/com/jsmart/store app/src/main/assets app/src/main/res/drawable app/src/main/res/xml
           cp splash.png app/src/main/assets/splash.png
           cp icon-512.png app/src/main/res/drawable/ic_launcher.png
@@ -57,7 +56,7 @@ jobs:
               versionName '1.7'
             }
             signingConfigs { debug { storeFile file('../debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
-            buildTypes { debug { signingConfig signingConfigs.debug } release { signingConfig signingConfigs.debug; minifyEnabled false } }
+            buildTypes { debug { signingConfig signingConfigs.debug }; release { signingConfig signingConfigs.debug; minifyEnabled false } }
             compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           dependencies { implementation 'com.google.android.gms:play-services-auth:21.0.0'; implementation 'com.google.firebase:firebase-messaging:24.0.0'; implementation 'androidx.core:core:1.13.1' }
@@ -380,7 +379,7 @@ jobs:
           git add -f debug.keystore
           git commit -m "Save fixed debug keystore - SHA will stay same [skip ci]" || true
           git pull --rebase origin ${{ github.ref_name }} || true
-          git push origin ${{ github.ref_name }}
+          git push origin ${{ github.ref_name }} || true
       - uses: actions/upload-artifact@v4
         with:
           name: JS-Mart-APK
