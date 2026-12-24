@@ -125,7 +125,7 @@ jobs:
               Intent it = new Intent(this, MainActivity.class); it.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK);
               if(link!=null && !link.isEmpty()) it.putExtra("open_link", link);
               PendingIntent pi = PendingIntent.getActivity(this,0,it,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-              Notification n = new NotificationCompat.Builder(this,ch).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).setVibrate(new long[]{0,500,200,500}).build();
+              Notification n = new NotificationCompat.Builder(this,ch).setSmallIcon(R.drawable.ic_launcher).setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH).setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)).setVibrate(new long[]{0,500,200,500}).build();
               nm.notify((int)System.currentTimeMillis(), n);
             }
             @Override public void onNewToken(String token){
@@ -257,7 +257,7 @@ jobs:
               if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel("live", "JS Mart Live", NotificationManager.IMPORTANCE_HIGH));
               PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, "jsmart") : new Notification.Builder(this);
-              b.setContentTitle(t).setContentText(m).setSmallIcon(android.R.drawable.ic_dialog_info).setContentIntent(pi).setAutoCancel(true);
+              b.setContentTitle(t).setContentText(m).setSmallIcon(R.drawable.ic_launcher).setContentIntent(pi).setAutoCancel(true);
               b.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
               b.setVibrate(new long[]{0,500,200,500});
               nm.notify((int) System.currentTimeMillis(), b.build());
